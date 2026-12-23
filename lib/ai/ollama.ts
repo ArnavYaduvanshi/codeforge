@@ -1,9 +1,17 @@
-// Thin client for an Ollama server. The URL and model come from the
-// environment, so the same code talks to a local Ollama in development and a
-// hosted one in production.
-export const OLLAMA_URL = (process.env.OLLAMA_URL || "http://localhost:11434").replace(/\/$/, "");
-export const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "codellama:latest";
-export const OLLAMA_SUGGESTION_MODEL = process.env.OLLAMA_SUGGESTION_MODEL || OLLAMA_MODEL;
+// Thin client for Ollama Cloud (https://ollama.com). Same API as a local
+// Ollama, plus a Bearer key. URL, key and models come from the environment.
+export const OLLAMA_URL = (process.env.OLLAMA_URL || "https://ollama.com").replace(/\/$/, "");
+const OLLAMA_API_KEY = process.env.OLLAMA_API_KEY;
+export const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "gpt-oss:120b";
+export const OLLAMA_SUGGESTION_MODEL = process.env.OLLAMA_SUGGESTION_MODEL || "gpt-oss:20b";
+
+/**
+ * Cloud models all "think" before answering, and thinking tokens count toward
+ * num_predict. Keep it minimal: gpt-oss cannot turn thinking off, only lower it.
+ */
+function thinkFor(model: string): boolean | "low" {
+  return model.startsWith("gpt-oss") ? "low" : false;
+}
 
 export interface ChatTurn {
   role: "system" | "user" | "assistant";
@@ -33,11 +41,17 @@ function withTimeout(timeoutMs: number, signal?: AbortSignal) {
 }
 
 async function post(path: string, body: unknown, timeoutMs: number, signal?: AbortSignal) {
+  if (!OLLAMA_API_KEY && OLLAMA_URL.includes("ollama.com")) {
+    throw new OllamaError("AI is not configured: set OLLAMA_API_KEY (create one at ollama.com/settings/keys)", 503);
+  }
   let res: Response;
   try {
     res = await fetch(`${OLLAMA_URL}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(OLLAMA_API_KEY ? { Authorization: `Bearer ${OLLAMA_API_KEY}` } : {}),
+      },
       body: JSON.stringify(body),
       signal: withTimeout(timeoutMs, signal),
     });
@@ -46,16 +60,20 @@ async function post(path: string, body: unknown, timeoutMs: number, signal?: Abo
       throw new OllamaError("The AI model took too long to answer", 504);
     }
     throw new OllamaError(
-      `Cannot reach Ollama at ${OLLAMA_URL}. Is it running? (ollama serve)`,
+      `Cannot reach the AI service at ${OLLAMA_URL}`,
       503
     );
   }
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new OllamaError(
-      res.status === 404
-        ? `Model not found. Run: ollama pull ${(body as { model?: string }).model}`
-        : `Ollama error ${res.status}: ${text.slice(0, 200)}`,
+      res.status === 401 || res.status === 403
+        ? "Ollama rejected the API key. Check OLLAMA_API_KEY."
+        : res.status === 429
+          ? "AI usage limit reached on Ollama. Try again later."
+          : res.status === 404
+            ? `Model "${(body as { model?: string }).model}" not found on ${OLLAMA_URL}`
+            : `Ollama error ${res.status}: ${text.slice(0, 200)}`,
       502
     );
   }
@@ -78,6 +96,7 @@ export async function generate(opts: {
       prompt: opts.prompt,
       system: opts.system,
       stream: false,
+      think: thinkFor(opts.model ?? OLLAMA_MODEL),
       options: opts.options,
     },
     opts.timeoutMs ?? 30_000,
@@ -105,6 +124,7 @@ export async function chatStream(opts: {
       model: opts.model ?? OLLAMA_MODEL,
       messages: opts.messages,
       stream: true,
+      think: thinkFor(opts.model ?? OLLAMA_MODEL),
       options: opts.options,
     },
     opts.timeoutMs ?? 120_000,

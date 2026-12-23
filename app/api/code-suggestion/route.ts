@@ -47,8 +47,8 @@ export async function POST(request: NextRequest) {
     const raw = await generate({
       prompt,
       model: OLLAMA_SUGGESTION_MODEL,
-      options: { temperature: 0.2, top_p: 0.9, num_predict: 200, num_ctx: 4096 },
-      timeoutMs: 20_000,
+      options: { temperature: 0.2, top_p: 0.9, num_predict: 600, num_ctx: 8192 },
+      timeoutMs: 25_000,
       signal: request.signal, // client cancels stale requests
     });
     const suggestion = cleanSuggestion(raw, ctx.currentLine.slice(0, cursorColumn));

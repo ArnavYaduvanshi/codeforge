@@ -1,6 +1,6 @@
 # Codeforge
 
-A browser-based coding playground. Sign in with Google or GitHub, pick a starter template (React, Next.js, Express, Vue, Hono or Angular), and write, run and preview a real Node project without installing anything. Code runs **inside your browser tab** using StackBlitz WebContainers, and a local Ollama model gives chat help and inline code suggestions.
+A browser-based coding playground. Sign in with Google or GitHub, pick a starter template (React, Next.js, Express, Vue, Hono or Angular), and write, run and preview a real Node project without installing anything. Code runs **inside your browser tab** using StackBlitz WebContainers, and Ollama Cloud models give chat help and inline code suggestions.
 
 ## Features
 
@@ -14,11 +14,11 @@ A browser-based coding playground. Sign in with Google or GitHub, pick a starter
 
 ## Stack
 
-Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind v4 + shadcn/ui (Base UI) · NextAuth v5 · Prisma 6 + MongoDB · Monaco · WebContainers · xterm.js · Zustand · Ollama
+Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind v4 + shadcn/ui (Base UI) · NextAuth v5 · Prisma 6 + MongoDB · Monaco · WebContainers · xterm.js · Zustand · Ollama Cloud
 
 ## Getting started
 
-Requirements: Node 20.19+ or 22.13+, a MongoDB database (Atlas works; Prisma needs a replica set), and optionally [Ollama](https://ollama.com) for the AI features.
+Requirements: Node 20.19+ or 22.13+, a MongoDB database (Atlas works; Prisma needs a replica set), and an [Ollama Cloud](https://ollama.com) API key for the AI features.
 
 ```bash
 npm install                 # also runs prisma generate and copies Monaco into public/
@@ -36,14 +36,18 @@ Open http://localhost:3000.
 | GitHub | `http://localhost:3000/api/auth/callback/github` |
 | Google | `http://localhost:3000/api/auth/callback/google` |
 
-### AI (optional)
+### AI (Ollama Cloud)
+
+Create an API key at https://ollama.com/settings/keys and set (in `.env` locally, and in Vercel's environment variables):
 
 ```bash
-ollama pull codellama
-ollama serve                # listens on http://localhost:11434
+OLLAMA_URL="https://ollama.com"
+OLLAMA_API_KEY="<your key>"
+OLLAMA_MODEL="gpt-oss:120b"            # chat
+OLLAMA_SUGGESTION_MODEL="gpt-oss:20b"  # inline suggestions (faster)
 ```
 
-Set `OLLAMA_URL` to point at a hosted Ollama in production. Without Ollama the editor and runtime work normally; AI requests return a clear "cannot reach Ollama" error.
+Without a key the editor and runtime still work; AI requests return a clear "not configured" error.
 
 ## Scripts
 

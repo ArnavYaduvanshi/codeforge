@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
         system:
           "You rewrite programming requests to be clear and specific. Reply with the improved request only, no preamble, no quotes.",
         prompt: `Improve this request so a coding assistant can answer it well:\n\n${message}`,
-        options: { temperature: 0.3, num_predict: 300 },
+        options: { temperature: 0.3, num_predict: 800 },
         timeoutMs: 20_000,
         signal: request.signal,
       });
@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
   try {
     const stream = await chatStream({
       messages,
-      options: { temperature: 0.4, num_predict: 1024, num_ctx: 8192 },
+      options: { temperature: 0.4, num_predict: 3072, num_ctx: 16384 },
       timeoutMs: 120_000,
       signal: request.signal,
       onDone: async (reply) => {
