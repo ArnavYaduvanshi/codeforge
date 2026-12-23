@@ -1,11 +1,16 @@
+"use client";
 
 import { Button } from "@/components/ui/button"
 import { ArrowDown } from "lucide-react"
 import Image from "next/image"
+import { toast } from "sonner"
 
 const AddRepo = () => {
   return (
     <div
+      role="button"
+      tabIndex={0}
+      onClick={() => toast.info("GitHub import is on the roadmap. Create a playground from a template for now.")}
       className="group px-6 py-6 flex flex-row justify-between items-center border rounded-lg bg-muted cursor-pointer 
       transition-all duration-300 ease-in-out
       hover:bg-background hover:border-[#E93F3F] hover:scale-[1.02]

@@ -28,11 +28,7 @@ function RenameFolderDialog({
 }: RenameFolderDialogProps) {
   const [folderName, setFolderName] = React.useState(currentFolderName);
 
-  React.useEffect(() => {
-    if (isOpen) {
-      setFolderName(currentFolderName);
-    }
-  }, [isOpen, currentFolderName]);
+  // Mounted only while open (see the explorer), so state starts fresh each time.
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

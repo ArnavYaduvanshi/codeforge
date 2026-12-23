@@ -25,76 +25,44 @@ export function useEditorShortcuts(shortcuts: EditorShortcuts) {
 
       if (!isModifier) return
 
+      // Only swallow a key combination when a handler is registered for it,
+      // so Monaco and the browser keep their own shortcuts (find, go to line…).
+      const run = (handler?: () => void) => {
+        if (!handler) return
+        event.preventDefault()
+        handler()
+      }
+
       switch (key.toLowerCase()) {
         case "s":
-          event.preventDefault()
-          if (shiftKey) {
-            shortcuts.onSaveAll?.()
-          } else {
-            shortcuts.onSave?.()
-          }
+          run(shiftKey ? shortcuts.onSaveAll : shortcuts.onSave)
           break
-
         case "n":
-          if (!shiftKey && !altKey) {
-            event.preventDefault()
-            shortcuts.onNewFile?.()
-          }
+          if (!shiftKey && !altKey) run(shortcuts.onNewFile)
           break
-
         case "w":
-          event.preventDefault()
-          shortcuts.onCloseFile?.()
+          run(shortcuts.onCloseFile)
           break
-
         case "f":
-          if (!shiftKey) {
-            event.preventDefault()
-            shortcuts.onFind?.()
-          } else {
-            event.preventDefault()
-            shortcuts.onReplace?.()
-          }
+          run(shiftKey ? shortcuts.onReplace : shortcuts.onFind)
           break
-
         case "`":
-          event.preventDefault()
-          shortcuts.onToggleTerminal?.()
+          run(shortcuts.onToggleTerminal)
           break
-
         case "p":
-          if (shiftKey) {
-            event.preventDefault()
-            shortcuts.onTogglePreview?.()
-          }
+          if (shiftKey) run(shortcuts.onTogglePreview)
           break
-
         case "i":
-          if (shiftKey && altKey) {
-            event.preventDefault()
-            shortcuts.onFormatDocument?.()
-          }
+          if (shiftKey && altKey) run(shortcuts.onFormatDocument)
           break
-
         case "g":
-          if (!shiftKey && !altKey) {
-            event.preventDefault()
-            shortcuts.onGoToLine?.()
-          }
+          if (!shiftKey && !altKey) run(shortcuts.onGoToLine)
           break
-
         case "d":
-          if (shiftKey) {
-            event.preventDefault()
-            shortcuts.onDuplicate?.()
-          }
+          if (shiftKey) run(shortcuts.onDuplicate)
           break
-
         case "/":
-          if (!shiftKey && !altKey) {
-            event.preventDefault()
-            shortcuts.onComment?.()
-          }
+          if (!shiftKey && !altKey) run(shortcuts.onComment)
           break
       }
     }

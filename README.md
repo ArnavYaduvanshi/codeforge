@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Codeforge
 
-## Getting Started
+A browser-based coding playground. Sign in with Google or GitHub, pick a starter template (React, Next.js, Express, Vue, Hono or Angular), and write, run and preview a real Node project without installing anything. Code runs **inside your browser tab** using StackBlitz WebContainers, and a local Ollama model gives chat help and inline code suggestions.
 
-First, run the development server:
+## Features
+
+- **Auth**: Google and GitHub OAuth (NextAuth v5, JWT sessions). Every page except sign-in needs a session.
+- **Dashboard**: create a playground from a template, rename, duplicate, delete, star.
+- **Editor**: Monaco (the VS Code engine) with tabs, unsaved-change markers, and a file explorer (add, rename and delete files and folders).
+- **Save**: `Ctrl+S` saves the active file, `Ctrl+Shift+S` saves all. The file is written into the running container (so hot reload fires) and the tree is persisted to MongoDB.
+- **Run**: `npm install` and the dev script (`dev`, `start` or `serve`) run in a WebContainer. A live preview iframe and an interactive terminal (xterm.js) are shown beside the editor.
+- **AI chat**: a side panel with streaming answers, chat/review/fix/optimize modes, the open file as optional context, "Enhance prompt", and history saved per playground.
+- **AI suggestions**: ghost text after typing `{ . ( = , : ;` or Enter, or on demand with `Ctrl/Cmd+Space`. `Tab` accepts and `Esc` dismisses.
+
+## Stack
+
+Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind v4 + shadcn/ui (Base UI) · NextAuth v5 · Prisma 6 + MongoDB · Monaco · WebContainers · xterm.js · Zustand · Ollama
+
+## Getting started
+
+Requirements: Node 20.19+ or 22.13+, a MongoDB database (Atlas works; Prisma needs a replica set), and optionally [Ollama](https://ollama.com) for the AI features.
 
 ```bash
+npm install                 # also runs prisma generate and copies Monaco into public/
+cp .env.example .env        # then fill in the values
+npx prisma db push          # create collections and indexes
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### OAuth apps
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Provider | Callback URL |
+|---|---|
+| GitHub | `http://localhost:3000/api/auth/callback/github` |
+| Google | `http://localhost:3000/api/auth/callback/google` |
 
-## Learn More
+### AI (optional)
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+ollama pull codellama
+ollama serve                # listens on http://localhost:11434
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Set `OLLAMA_URL` to point at a hosted Ollama in production. Without Ollama the editor and runtime work normally; AI requests return a clear "cannot reach Ollama" error.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server |
+| `npm run build` / `npm start` | Production build / server |
+| `npm test` | Unit tests (tree helpers, transformer, suggestion prompt) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint |
+| `npm run db:push` | Sync the Prisma schema to MongoDB |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Project structure
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+app/                      pages and API routes
+  api/template/[id]       starter tree for a playground (cached in memory)
+  api/chat                streaming chat, prompt enhancer, history
+  api/code-suggestion     inline completions
+  playground/[id]         the editor
+features/
+  auth/                   session helpers, sign-in UI
+  dashboard/              project table, cards, template modal
+  playground/             server actions, ownership guard, hooks, tree helpers, explorer, Monaco editor
+  webcontainers/          boot singleton, run pipeline, preview, terminal
+  ai-chat/                chat side panel and markdown renderer
+lib/                      Prisma client, template map, Ollama client, rate limiter
+prisma/schema.prisma      data model
+starters/starters-main/   starter templates read by /api/template
+proxy.ts                  route protection (Next 16's name for middleware)
+notes.md                  architecture and interview notes
+```
+
+## Notes
+
+- WebContainers need cross-origin isolation, so every route sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (see `next.config.ts`). Remote images must be served through `/_next/image`.
+- WebContainers run in Chromium-based browsers and recent Firefox and Safari. Only Node-based projects can run.
+- If you edit `package.json`, press **Restart** in the preview bar to reinstall and restart.
+
+## Roadmap
+
+GitHub import and export, real-time collaboration (Yjs), version history, one-click deploy.
+
+## License
+
+[MIT](LICENSE)

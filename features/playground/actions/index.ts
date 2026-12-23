@@ -1,199 +1,163 @@
-"use server"
-import { currentUser } from "@/features/auth/actions";
-import { db } from "@/lib/db"
+"use server";
+
+// Every export here is a public POST endpoint (that is how server actions
+// work), so each one checks the session and, where an id is passed in,
+// that the caller owns the playground.
 import { revalidatePath } from "next/cache";
-import { TemplateFolder } from "../libs/path-to-json";
+import type { Prisma, Templates } from "@prisma/client";
 
+import { db } from "@/lib/db";
+import type { TemplateFolder } from "../types";
+import { getOwnedPlayground, requireUserId } from "./guards";
 
-// Toggle marked status for a problem
+export type TemplateKey = Templates;
+
 export const toggleStarMarked = async (playgroundId: string, isChecked: boolean) => {
-    const user = await currentUser();
-    const userId = user?.id;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
   try {
+    const owned = await getOwnedPlayground(playgroundId);
+    if (!owned.ok) return { success: false, error: owned.error, isMarked: !isChecked };
+
     if (isChecked) {
-      await db.starMark.create({
-        data: {
-          userId: userId!,
-          playgroundId,
-          isMarked: isChecked,
-        },
+      await db.starMark.upsert({
+        where: { userId_playgroundId: { userId: owned.userId, playgroundId } },
+        update: { isMarked: true },
+        create: { userId: owned.userId, playgroundId, isMarked: true },
       });
     } else {
-      await db.starMark.delete({
-        where: {
-          userId_playgroundId: {
-            userId,
-            playgroundId: playgroundId,
-
-          },
-        },
-      });
+      await db.starMark.deleteMany({ where: { userId: owned.userId, playgroundId } });
     }
 
     revalidatePath("/dashboard");
     return { success: true, isMarked: isChecked };
   } catch (error) {
-    console.error("Error updating problem:", error);
-    return { success: false, error: "Failed to update problem" };
+    console.error("toggleStarMarked error:", error);
+    return { success: false, error: "Failed to update favorite", isMarked: !isChecked };
   }
 };
 
-export const createPlayground = async (data:{
-    title: string;
-    template: "REACT" | "NEXTJS" | "EXPRESS" | "VUE" | "HONO" | "ANGULAR";
-    description?: string;
-  })=>{
-    const {template , title , description} = data;
+export const createPlayground = async (data: {
+  title: string;
+  template: TemplateKey;
+  description?: string;
+}) => {
+  const userId = await requireUserId();
+  const title = data.title?.trim();
+  if (!title) throw new Error("Title is required");
 
-    const user = await currentUser();
-    try {
-        const playground = await db.playground.create({
-            data:{
-                title:title,
-                description:description,
-                template:template,
-                userId:user?.id!
-            }
-        })
-
-        return playground;
-    } catch (error) {
-        console.log(error)
-    }
-}
-
-
-export const getAllPlaygroundForUser = async ()=>{
-    const user = await currentUser();
-    try {
-        const user  = await currentUser();
-        const playground = await db.playground.findMany({
-            where:{
-                userId:user?.id!
-            },
-            include:{
-                user:true,
-                Starmark:{
-                    where:{
-                        userId:user?.id!
-                    },
-                    select:{
-                        isMarked:true
-                    }
-                }
-            }
-        })
-      
-        return playground;
-    } catch (error) {
-        console.log(error)
-    }
-}
-export const getPlaygroundById = async (id:string)=>{
-    try {
-        const playground = await db.playground.findUnique({
-            where:{id},
-            select:{
-              templateFiles:{
-                select:{
-                  content:true
-                }
-              }
-            }
-        })
-        return playground;
-    } catch (error) {
-        console.log(error)
-    }
-}
-
-export const deleteProjectById = async (id:string)=>{
-    try {
-        await db.playground.delete({
-            where:{id}
-        })
-        revalidatePath("/dashboard")
-    } catch (error) {
-        console.log(error)
-    }
-}
-
-
-export const editProjectById = async (id:string,data:{title:string , description:string})=>{
-    try {
-        await db.playground.update({
-            where:{id},
-            data:data
-        })
-        revalidatePath("/dashboard")
-    } catch (error) {
-        console.log(error)
-    }
-}
-
-export const duplicateProjectById = async (id: string) => {
-    try {
-        // Fetch the original playground data
-        const originalPlayground = await db.playground.findUnique({
-            where: { id },
-            include: {
-                templateFiles: true, // Include related template files
-            },
-        });
-
-        if (!originalPlayground) {
-            throw new Error("Original playground not found");
-        }
-
-        // Create a new playground with the same data but a new ID
-        const duplicatedPlayground = await db.playground.create({
-            data: {
-                title: `${originalPlayground.title} (Copy)`,
-                description: originalPlayground.description,
-                template: originalPlayground.template,
-                userId: originalPlayground.userId,
-                templateFiles: {
-                  // @ts-ignore
-                    create: originalPlayground.templateFiles.map((file) => ({
-                        content: file.content,
-                    })),
-                },
-            },
-        });
-
-        // Revalidate the dashboard path to reflect the changes
-        revalidatePath("/dashboard");
-
-        return duplicatedPlayground;
-    } catch (error) {
-        console.error("Error duplicating project:", error);
-    }
+  const playground = await db.playground.create({
+    data: {
+      title,
+      description: data.description?.trim() || null,
+      template: data.template,
+      userId,
+    },
+  });
+  revalidatePath("/dashboard");
+  return playground;
 };
-export const SaveUpdatedCode = async (playgroundId: string, data: TemplateFolder) => {
-  const user = await currentUser();
-  if (!user) return null;
 
+export const getAllPlaygroundForUser = async () => {
   try {
-    const updatedPlayground = await db.templateFile.upsert({
-      where: {
-        playgroundId, // now allowed since playgroundId is unique
-      },
-      update: {
-        content: JSON.stringify(data),
-      },
-      create: {
-        playgroundId,
-        content: JSON.stringify(data),
+    const userId = await requireUserId();
+    return await db.playground.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: true,
+        Starmark: { where: { userId }, select: { isMarked: true } },
       },
     });
-
-    return updatedPlayground;
   } catch (error) {
-    console.log("SaveUpdatedCode error:", error);
-    return null;
+    console.error("getAllPlaygroundForUser error:", error);
+    return [];
   }
+};
+
+/** Loads one playground (owned by the caller) with its saved file tree. */
+export const getPlaygroundById = async (id: string) => {
+  const owned = await getOwnedPlayground(id);
+  if (!owned.ok) return null;
+
+  return db.playground.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      template: true,
+      templateFiles: { select: { content: true } },
+    },
+  });
+};
+
+export const deleteProjectById = async (id: string) => {
+  const owned = await getOwnedPlayground(id);
+  if (!owned.ok) throw new Error(owned.error);
+
+  await db.playground.delete({ where: { id } });
+  revalidatePath("/dashboard");
+};
+
+export const editProjectById = async (
+  id: string,
+  data: { title: string; description: string }
+) => {
+  const owned = await getOwnedPlayground(id);
+  if (!owned.ok) throw new Error(owned.error);
+  const title = data.title?.trim();
+  if (!title) throw new Error("Title is required");
+
+  await db.playground.update({
+    where: { id },
+    data: { title, description: data.description?.trim() || null },
+  });
+  revalidatePath("/dashboard");
+};
+
+export const duplicateProjectById = async (id: string) => {
+  const owned = await getOwnedPlayground(id);
+  if (!owned.ok) throw new Error(owned.error);
+
+  const original = await db.playground.findUnique({
+    where: { id },
+    include: { templateFiles: true },
+  });
+  if (!original) throw new Error("Original playground not found");
+
+  // The copy belongs to the caller (the old code gave it to the original owner).
+  const copy = await db.playground.create({
+    data: {
+      title: `${original.title} (Copy)`,
+      description: original.description,
+      template: original.template,
+      userId: owned.userId,
+      templateFiles: {
+        create: original.templateFiles.map((file) => ({
+          content: file.content as Prisma.InputJsonValue,
+        })),
+      },
+    },
+  });
+
+  revalidatePath("/dashboard");
+  return copy;
+};
+
+/**
+ * Persists the whole file tree for a playground. Stored as real JSON in the
+ * Json column (the old code stringified it first, so it was double-encoded).
+ */
+export const SaveUpdatedCode = async (playgroundId: string, data: TemplateFolder) => {
+  const owned = await getOwnedPlayground(playgroundId);
+  if (!owned.ok) throw new Error(owned.error);
+
+  const content = JSON.parse(JSON.stringify(data)) as Prisma.InputJsonValue;
+  const saved = await db.templateFile.upsert({
+    where: { playgroundId },
+    update: { content },
+    create: { playgroundId, content },
+  });
+  // Touch the playground so "last updated" reflects code edits.
+  await db.playground.update({ where: { id: playgroundId }, data: { updatedAt: new Date() } });
+  return { id: saved.id, updatedAt: saved.updatedAt };
 };

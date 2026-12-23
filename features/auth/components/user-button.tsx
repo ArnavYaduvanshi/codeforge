@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { LogOut, User } from "lucide-react";
 import LogoutButton from "./logout-button";
 import { useCurrentUser } from "../hooks/use-current-user";
+import { avatarSrc } from "@/lib/utils";
 
 const UserButton = () => {
 
@@ -23,7 +24,7 @@ const UserButton = () => {
       <DropdownMenuTrigger>
         <div className={cn("relative rounded-full")}>
           <Avatar>
-            <AvatarImage src={user?.image!} alt={user?.name!} />
+            <AvatarImage src={avatarSrc(user?.image)} alt={user?.name ?? "User"} />
             <AvatarFallback className="bg-red-500">
               <User className="text-white" />
             </AvatarFallback>

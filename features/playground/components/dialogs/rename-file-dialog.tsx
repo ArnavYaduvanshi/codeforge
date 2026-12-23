@@ -32,12 +32,8 @@ function RenameFileDialog({
   const [filename, setFilename] = React.useState(currentFilename);
   const [extension, setExtension] = React.useState(currentExtension);
 
-  React.useEffect(() => {
-    if (isOpen) {
-      setFilename(currentFilename);
-      setExtension(currentExtension);
-    }
-  }, [isOpen, currentFilename, currentExtension]);
+  // State starts from the props; the explorer mounts this dialog only while
+  // it is open, so each opening starts from the current name.
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

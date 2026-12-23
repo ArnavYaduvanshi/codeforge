@@ -1,27 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-/**
- * Represents a file in the template structure
- */
-export interface TemplateFile {
-  filename: string;
-  fileExtension: string;
-  content: string;
-}
+import type { TemplateFile, TemplateFolder, TemplateItem } from '../types';
 
-/**
- * Represents a folder in the template structure which can contain files and other folders
- */
-export interface TemplateFolder {
-  folderName: string;
-  items: (TemplateFile | TemplateFolder)[];
-}
-
-/**
- * Type representing either a file or folder in the template structure
- */
-export type TemplateItem = TemplateFile | TemplateFolder;
+export type { TemplateFile, TemplateFolder, TemplateItem };
 
 /**
  * Options for scanning template directories
@@ -87,7 +69,10 @@ export async function scanTemplateDirectory(
     ignorePatterns: [
       /^\..+\.swp$/,  // Vim swap files
       /^\.#/,         // Emacs backup files
-      /~$/            // Backup files
+      /~$/,           // Backup files
+      // Binary assets: reading them as UTF-8 would corrupt them, and the
+      // editor cannot show them anyway.
+      /\.(ico|png|jpe?g|gif|webp|avif|bmp|woff2?|ttf|otf|eot|mp3|mp4|webm|zip|gz|pdf)$/i,
     ],
     maxFileSize: 1024 * 1024 // 1MB
   };
@@ -152,7 +137,6 @@ async function processDirectory(
       if (entry.isDirectory()) {
         // Skip ignored folders
         if (options.ignoreFolders?.includes(entryName)) {
-          console.log(`Skipping ignored folder: ${entryPath}`);
           continue;
         }
         
@@ -162,14 +146,12 @@ async function processDirectory(
       } else if (entry.isFile()) {
         // Skip ignored files
         if (options.ignoreFiles?.includes(entryName)) {
-          console.log(`Skipping ignored file: ${entryPath}`);
           continue;
         }
         
         // Check against regex patterns
         const shouldSkip = options.ignorePatterns?.some(pattern => pattern.test(entryName));
         if (shouldSkip) {
-          console.log(`Skipping file matching ignore pattern: ${entryPath}`);
           continue;
         }
         
@@ -215,69 +197,3 @@ async function processDirectory(
   }
 }
 
-/**
- * Saves the template structure to a JSON file
- * 
- * @param templatePath - Path to the template directory
- * @param outputPath - Path where the JSON file should be saved
- * @param options - Scanning options
- * @returns Promise resolving when the file has been written
- */
-export async function saveTemplateStructureToJson(
-  templatePath: string, 
-  outputPath: string,
-  options?: ScanOptions
-): Promise<void> {
-  try {
-    // Scan the template directory
-    const templateStructure = await scanTemplateDirectory(templatePath, options);
-    
-    // Ensure the output directory exists
-    const outputDir = path.dirname(outputPath);
-    await fs.promises.mkdir(outputDir, { recursive: true });
-    
-    // Write the JSON file
-    const data = await fs.promises.writeFile(
-      outputPath, 
-      JSON.stringify(templateStructure, null, 2),
-      'utf8'
-    );
-    console.log(`Template structure saved to ${outputPath}`);
-
-
-    
-  } catch (error) {
-    throw new Error(`Error saving template structure: ${(error as Error).message}`);
-  }
-}
-
-export async function readTemplateStructureFromJson(filePath: string): Promise<TemplateFolder> {
-  try {
-    const data = await fs.promises.readFile(filePath, 'utf8');
-    return JSON.parse(data) as TemplateFolder;
-  } catch (error) {
-    throw new Error(`Error reading template structure: ${(error as Error).message}`);
-  }
-}
-
-/**
- * Example usage:
- * 
- * // Basic usage with default options
- * const templateStructure = await scanTemplateDirectory('./templates/react-app');
- * 
- * // With custom options
- * const customOptions = {
- *   ignoreFiles: ['README.md', 'CHANGELOG.md'],
- *   ignoreFolders: ['docs', 'examples'],
- *   maxFileSize: 500 * 1024 // 500KB
- * };
- * const templateStructure = await scanTemplateDirectory('./templates/react-app', customOptions);
- * 
- * // Saving directly to a JSON file with custom options
- * await saveTemplateStructureToJson(
- *   './templates/react-app', 
- *   './output/react-app-template.json',
- *   customOptions
- * );
- */

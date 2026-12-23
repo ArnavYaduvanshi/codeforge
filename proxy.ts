@@ -33,6 +33,11 @@ export const proxy = auth((req) => {
     return null;
   }
 
+  // API callers (fetch) need a status code, not an HTML redirect.
+  if (!isLoggedIn && nextUrl.pathname.startsWith("/api/")) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   if (!isLoggedIn && !isPublicRoute) {
     return Response.redirect(new URL("/auth/sign-in", nextUrl));
   }

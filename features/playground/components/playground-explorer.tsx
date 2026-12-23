@@ -1,9 +1,27 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { ChevronRight, File, Folder, Plus, FilePlus, FolderPlus, MoreHorizontal, Trash2, Edit3 } from "lucide-react"
+import * as React from "react";
+import {
+  ChevronRight,
+  Edit3,
+  File,
+  FilePlus,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  MoreHorizontal,
+  Plus,
+  Trash2,
+} from "lucide-react";
 
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -16,118 +34,54 @@ import {
   SidebarMenuItem,
   SidebarMenuSub,
   SidebarRail,
-} from "@/components/ui/sidebar"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
-import RenameFolderDialog from "./dialogs/rename-folder-dialog"
-import NewFolderDialog from "./dialogs/new-folder-dialog"
-import NewFileDialog from "./dialogs/new-file-dialog"
-import RenameFileDialog from "./dialogs/rename-file-dialog"
-import { DeleteDialog } from "./dialogs/delete-dialog"
+} from "@/components/ui/sidebar";
+import { cn } from "@/lib/utils";
+import type { TemplateFile, TemplateFolder, TemplateItem } from "../types";
+import { getFileName, isFolder, joinPath } from "../libs";
+import { DeleteDialog } from "./dialogs/delete-dialog";
+import NewFileDialog from "./dialogs/new-file-dialog";
+import NewFolderDialog from "./dialogs/new-folder-dialog";
+import RenameFileDialog from "./dialogs/rename-file-dialog";
+import RenameFolderDialog from "./dialogs/rename-folder-dialog";
 
-// Using the provided interfaces
-interface TemplateFile {
-  filename: string
-  fileExtension: string
-  content: string
+/** Every callback receives the parent folder's path, so files are identified by full path. */
+export interface ExplorerHandlers {
+  onFileSelect?: (file: TemplateFile, path: string) => void;
+  onAddFile?: (file: TemplateFile, parentPath: string) => void;
+  onAddFolder?: (folder: TemplateFolder, parentPath: string) => void;
+  onDeleteFile?: (file: TemplateFile, parentPath: string) => void;
+  onDeleteFolder?: (folder: TemplateFolder, parentPath: string) => void;
+  onRenameFile?: (file: TemplateFile, newFilename: string, newExtension: string, parentPath: string) => void;
+  onRenameFolder?: (folder: TemplateFolder, newFolderName: string, parentPath: string) => void;
 }
 
-/**
- * Represents a folder in the template structure which can contain files and other folders
- */
-interface TemplateFolder {
-  folderName: string
-  items: (TemplateFile | TemplateFolder)[]
+interface TemplateFileTreeProps extends ExplorerHandlers {
+  data: TemplateFolder;
+  /** Full path of the active file, e.g. "src/App.tsx". */
+  selectedPath?: string | null;
+  /** Paths with unsaved edits, shown with a dot. */
+  dirtyPaths?: Set<string>;
+  title?: string;
 }
 
-// Union type for items in the file system
-type TemplateItem = TemplateFile | TemplateFolder
-
-interface TemplateFileTreeProps {
-  data: TemplateItem
-  onFileSelect?: (file: TemplateFile) => void
-  selectedFile?: TemplateFile
-  title?: string
-  onAddFile?: (file: TemplateFile, parentPath: string) => void
-  onAddFolder?: (folder: TemplateFolder, parentPath: string) => void
-  onDeleteFile?: (file: TemplateFile, parentPath: string) => void
-  onDeleteFolder?: (folder: TemplateFolder, parentPath: string) => void
-  onRenameFile?: (file: TemplateFile, newFilename: string, newExtension: string, parentPath: string) => void
-  onRenameFolder?: (folder: TemplateFolder, newFolderName: string, parentPath: string) => void
-}
+const sortItems = (items: TemplateItem[]) =>
+  [...items].sort((a, b) => {
+    const af = isFolder(a), bf = isFolder(b);
+    if (af !== bf) return af ? -1 : 1;
+    const an = af ? (a as TemplateFolder).folderName : getFileName(a as TemplateFile);
+    const bn = bf ? (b as TemplateFolder).folderName : getFileName(b as TemplateFile);
+    return an.localeCompare(bn);
+  });
 
 export function TemplateFileTree({
   data,
-  onFileSelect,
-  selectedFile,
-  title = "Files Explorer",
-  onAddFile,
-  onAddFolder,
-  onDeleteFile,
-  onDeleteFolder,
-  onRenameFile,
-  onRenameFolder,
+  selectedPath,
+  dirtyPaths,
+  title = "Explorer",
+  ...handlers
 }: TemplateFileTreeProps) {
-  const isRootFolder = data && typeof data === "object" && "folderName" in data
-  const [isNewFileDialogOpen, setIsNewFileDialogOpen] = React.useState(false)
-  const [isNewFolderDialogOpen, setIsNewFolderDialogOpen] = React.useState(false)
-
-  const handleAddRootFile = () => {
-    setIsNewFileDialogOpen(true)
-  }
-
-  const handleAddRootFolder = () => {
-    setIsNewFolderDialogOpen(true)
-  }
-
-  const handleCreateFile = (filename: string, extension: string) => {
-    if (onAddFile && isRootFolder) {
-      const newFile: TemplateFile = {
-        filename,
-        fileExtension: extension,
-        content: "",
-      }
-      onAddFile(newFile, "")
-    }
-    setIsNewFileDialogOpen(false)
-  }
-
-  const handleCreateFolder = (folderName: string) => {
-    if (onAddFolder && isRootFolder) {
-      const newFolder: TemplateFolder = {
-        folderName,
-        items: [],
-      }
-      onAddFolder(newFolder, "")
-    }
-    setIsNewFolderDialogOpen(false)
-  }
+  const [newFileOpen, setNewFileOpen] = React.useState(false);
+  const [newFolderOpen, setNewFolderOpen] = React.useState(false);
 
   return (
     <Sidebar>
@@ -135,56 +89,31 @@ export function TemplateFileTree({
         <SidebarGroup>
           <SidebarGroupLabel>{title}</SidebarGroupLabel>
           <DropdownMenu>
-            <DropdownMenuTrigger>
-              <SidebarGroupAction>
-                <Plus className="h-4 w-4" />
-              </SidebarGroupAction>
+            <DropdownMenuTrigger render={<SidebarGroupAction title="New file or folder" />}>
+              <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={handleAddRootFile}>
-                <FilePlus className="h-4 w-4 mr-2" />
-                New File
+              <DropdownMenuItem onClick={() => setNewFileOpen(true)}>
+                <FilePlus className="mr-2 h-4 w-4" /> New File
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={handleAddRootFolder}>
-                <FolderPlus className="h-4 w-4 mr-2" />
-                New Folder
+              <DropdownMenuItem onClick={() => setNewFolderOpen(true)}>
+                <FolderPlus className="mr-2 h-4 w-4" /> New Folder
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <SidebarGroupContent>
             <SidebarMenu>
-              {isRootFolder ? (
-                (data as TemplateFolder).items.map((child, index) => (
-                  <TemplateNode
-                    key={index}
-                    item={child}
-                    onFileSelect={onFileSelect}
-                    selectedFile={selectedFile}
-                    level={0}
-                    path=""
-                    onAddFile={onAddFile}
-                    onAddFolder={onAddFolder}
-                    onDeleteFile={onDeleteFile}
-                    onDeleteFolder={onDeleteFolder}
-                    onRenameFile={onRenameFile}
-                    onRenameFolder={onRenameFolder}
-                  />
-                ))
-              ) : (
+              {sortItems(data.items).map((child) => (
                 <TemplateNode
-                  item={data}
-                  onFileSelect={onFileSelect}
-                  selectedFile={selectedFile}
+                  key={isFolder(child) ? `d:${child.folderName}` : `f:${getFileName(child)}`}
+                  item={child}
                   level={0}
-                  path=""
-                  onAddFile={onAddFile}
-                  onAddFolder={onAddFolder}
-                  onDeleteFile={onDeleteFile}
-                  onDeleteFolder={onDeleteFolder}
-                  onRenameFile={onRenameFile}
-                  onRenameFolder={onRenameFolder}
+                  parentPath=""
+                  selectedPath={selectedPath}
+                  dirtyPaths={dirtyPaths}
+                  {...handlers}
                 />
-              )}
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -192,289 +121,199 @@ export function TemplateFileTree({
       <SidebarRail />
 
       <NewFileDialog
-        isOpen={isNewFileDialogOpen}
-        onClose={() => setIsNewFileDialogOpen(false)}
-        onCreateFile={handleCreateFile}
+        isOpen={newFileOpen}
+        onClose={() => setNewFileOpen(false)}
+        onCreateFile={(filename, extension) => {
+          handlers.onAddFile?.({ filename, fileExtension: extension, content: "" }, "");
+          setNewFileOpen(false);
+        }}
       />
-
       <NewFolderDialog
-        isOpen={isNewFolderDialogOpen}
-        onClose={() => setIsNewFolderDialogOpen(false)}
-        onCreateFolder={handleCreateFolder}
+        isOpen={newFolderOpen}
+        onClose={() => setNewFolderOpen(false)}
+        onCreateFolder={(folderName) => {
+          handlers.onAddFolder?.({ folderName, items: [] }, "");
+          setNewFolderOpen(false);
+        }}
       />
     </Sidebar>
-  )
+  );
 }
 
-interface TemplateNodeProps {
-  item: TemplateItem
-  onFileSelect?: (file: TemplateFile) => void
-  selectedFile?: TemplateFile
-  level: number
-  path?: string
-  onAddFile?: (file: TemplateFile, parentPath: string) => void
-  onAddFolder?: (folder: TemplateFolder, parentPath: string) => void
-  onDeleteFile?: (file: TemplateFile, parentPath: string) => void
-  onDeleteFolder?: (folder: TemplateFolder, parentPath: string) => void
-  onRenameFile?: (file: TemplateFile, newFilename: string, newExtension: string, parentPath: string) => void
-  onRenameFolder?: (folder: TemplateFolder, newFolderName: string, parentPath: string) => void
+interface TemplateNodeProps extends ExplorerHandlers {
+  item: TemplateItem;
+  level: number;
+  parentPath: string;
+  selectedPath?: string | null;
+  dirtyPaths?: Set<string>;
 }
 
-function TemplateNode({
-  item,
-  onFileSelect,
-  selectedFile,
-  level,
-  path = "",
-  onAddFile,
-  onAddFolder,
-  onDeleteFile,
-  onDeleteFolder,
-  onRenameFile,
-  onRenameFolder,
-}: TemplateNodeProps) {
-  const isValidItem = item && typeof item === "object"
-  const isFolder = isValidItem && "folderName" in item
-  const [isNewFileDialogOpen, setIsNewFileDialogOpen] = React.useState(false)
-  const [isNewFolderDialogOpen, setIsNewFolderDialogOpen] = React.useState(false)
-  const [isRenameDialogOpen, setIsRenameDialogOpen] = React.useState(false)
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = React.useState(false)
-  const [isOpen, setIsOpen] = React.useState(level < 2)
+function ItemMenu({ children }: { children: React.ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label="More actions"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-0 transition-opacity hover:bg-sidebar-accent group-hover/item:opacity-100 data-[popup-open]:opacity-100"
+          />
+        }
+      >
+        <MoreHorizontal className="h-3.5 w-3.5" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
-  if (!isValidItem) return null
+function TemplateNode({ item, level, parentPath, selectedPath, dirtyPaths, ...handlers }: TemplateNodeProps) {
+  const [newFileOpen, setNewFileOpen] = React.useState(false);
+  const [newFolderOpen, setNewFolderOpen] = React.useState(false);
+  const [renameOpen, setRenameOpen] = React.useState(false);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [isOpen, setIsOpen] = React.useState(level < 1);
 
-  if (!isFolder) {
-    const file = item as TemplateFile
-    const fileName = `${file.filename}.${file.fileExtension}`
-
-    const isSelected =
-      selectedFile && selectedFile.filename === file.filename && selectedFile.fileExtension === file.fileExtension
-
-    const handleRename = () => {
-      setIsRenameDialogOpen(true)
-    }
-
-    const handleDelete = () => {
-      setIsDeleteDialogOpen(true)
-    }
-
-    const confirmDelete = () => {
-      onDeleteFile?.(file, path)
-      setIsDeleteDialogOpen(false)
-    }
-
-    const handleRenameSubmit = (newFilename: string, newExtension: string) => {
-      onRenameFile?.(file, newFilename, newExtension, path)
-      setIsRenameDialogOpen(false)
-    }
+  if (!isFolder(item)) {
+    const file = item;
+    const name = getFileName(file);
+    const path = joinPath(parentPath, name);
+    const selected = selectedPath === path;
 
     return (
       <SidebarMenuItem>
-        <div className="flex items-center group">
-          <SidebarMenuButton isActive={isSelected} onClick={() => onFileSelect?.(file)} className="flex-1">
-            <File className="h-4 w-4 mr-2 shrink-0" />
-            <span>{fileName}</span>
+        <div className="group/item flex items-center">
+          <SidebarMenuButton
+            isActive={selected}
+            onClick={() => handlers.onFileSelect?.(file, path)}
+            className="flex-1"
+            title={path}
+          >
+            <File className="h-4 w-4 shrink-0" />
+            <span className="truncate">{name}</span>
+            {dirtyPaths?.has(path) && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-primary" />}
           </SidebarMenuButton>
-
-          <DropdownMenu>
-            <DropdownMenuTrigger >
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-              >
-                <MoreHorizontal className="h-3 w-3" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={handleRename}>
-                <Edit3 className="h-4 w-4 mr-2" />
-                Rename
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleDelete} className="text-destructive">
-                <Trash2 className="h-4 w-4 mr-2" />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ItemMenu>
+            <DropdownMenuItem onClick={() => setRenameOpen(true)}>
+              <Edit3 className="mr-2 h-4 w-4" /> Rename
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive">
+              <Trash2 className="mr-2 h-4 w-4" /> Delete
+            </DropdownMenuItem>
+          </ItemMenu>
         </div>
 
-        <RenameFileDialog
-          isOpen={isRenameDialogOpen}
-          onClose={() => setIsRenameDialogOpen(false)}
-          onRename={handleRenameSubmit}
+        {renameOpen && <RenameFileDialog
+          isOpen={renameOpen}
+          onClose={() => setRenameOpen(false)}
+          onRename={(newFilename, newExtension) => {
+            handlers.onRenameFile?.(file, newFilename, newExtension, parentPath);
+            setRenameOpen(false);
+          }}
           currentFilename={file.filename}
           currentExtension={file.fileExtension}
+        />}
+        <DeleteDialog
+          isOpen={deleteOpen}
+          setIsOpen={setDeleteOpen}
+          onConfirm={() => {
+            handlers.onDeleteFile?.(file, parentPath);
+            setDeleteOpen(false);
+          }}
+          title="Delete File"
+          description={`Are you sure you want to delete "${path}"? This action cannot be undone.`}
+          itemName={name}
         />
-
-      <DeleteDialog
-      isOpen={isDeleteDialogOpen}
-      setIsOpen={setIsDeleteDialogOpen}
-      onConfirm={confirmDelete}
-      title="Delete File"
-      description={`Are you sure you want to delete "${fileName}"? This action cannot be undone.`}
-      itemName={fileName}
-      confirmLabel="Delete"
-      cancelLabel="Cancel"
-      />
       </SidebarMenuItem>
-    )
-  } else {
-    const folder = item as TemplateFolder
-    const folderName = folder.folderName
-    const currentPath = path ? `${path}/${folderName}` : folderName
-
-    const handleAddFile = () => {
-      setIsNewFileDialogOpen(true)
-    }
-
-    const handleAddFolder = () => {
-      setIsNewFolderDialogOpen(true)
-    }
-
-    const handleRename = () => {
-      setIsRenameDialogOpen(true)
-    }
-
-    const handleDelete = () => {
-      setIsDeleteDialogOpen(true)
-    }
-
-    const confirmDelete = () => {
-      onDeleteFolder?.(folder, path)
-      setIsDeleteDialogOpen(false)
-    }
-
-    const handleCreateFile = (filename: string, extension: string) => {
-      if (onAddFile) {
-        const newFile: TemplateFile = {
-          filename,
-          fileExtension: extension,
-          content: "",
-        }
-        onAddFile(newFile, currentPath)
-      }
-      setIsNewFileDialogOpen(false)
-    }
-
-    const handleCreateFolder = (folderName: string) => {
-      if (onAddFolder) {
-        const newFolder: TemplateFolder = {
-          folderName,
-          items: [],
-        }
-        onAddFolder(newFolder, currentPath)
-      }
-      setIsNewFolderDialogOpen(false)
-    }
-
-    const handleRenameSubmit = (newFolderName: string) => {
-      onRenameFolder?.(folder, newFolderName, path)
-      setIsRenameDialogOpen(false)
-    }
-
-    return (
-      <SidebarMenuItem>
-        <Collapsible
-          open={isOpen}
-          onOpenChange={setIsOpen}
-          className="group/collapsible [&[data-state=open]>div>button>svg:first-child]:rotate-90"
-        >
-          <div className="flex items-center group">
-            <CollapsibleTrigger >
-              <SidebarMenuButton className="flex-1">
-                <ChevronRight className="transition-transform" />
-                <Folder className="h-4 w-4 mr-2 shrink-0" />
-                <span>{folderName}</span>
-              </SidebarMenuButton>
-            </CollapsibleTrigger>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  <MoreHorizontal className="h-3 w-3" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={handleAddFile}>
-                  <FilePlus className="h-4 w-4 mr-2" />
-                  New File
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleAddFolder}>
-                  <FolderPlus className="h-4 w-4 mr-2" />
-                  New Folder
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleRename}>
-                  <Edit3 className="h-4 w-4 mr-2" />
-                  Rename
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleDelete} className="text-destructive">
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-
-          <CollapsibleContent>
-            <SidebarMenuSub>
-              {folder.items.map((childItem, index) => (
-                <TemplateNode
-                  key={index}
-                  item={childItem}
-                  onFileSelect={onFileSelect}
-                  selectedFile={selectedFile}
-                  level={level + 1}
-                  path={currentPath}
-                  onAddFile={onAddFile}
-                  onAddFolder={onAddFolder}
-                  onDeleteFile={onDeleteFile}
-                  onDeleteFolder={onDeleteFolder}
-                  onRenameFile={onRenameFile}
-                  onRenameFolder={onRenameFolder}
-                />
-              ))}
-            </SidebarMenuSub>
-          </CollapsibleContent>
-        </Collapsible>
-
-        <NewFileDialog
-          isOpen={isNewFileDialogOpen}
-          onClose={() => setIsNewFileDialogOpen(false)}
-          onCreateFile={handleCreateFile}
-        />
-
-        <NewFolderDialog
-          isOpen={isNewFolderDialogOpen}
-          onClose={() => setIsNewFolderDialogOpen(false)}
-          onCreateFolder={handleCreateFolder}
-        />
-
-        <RenameFolderDialog
-          isOpen={isRenameDialogOpen}
-          onClose={() => setIsRenameDialogOpen(false)}
-          onRename={handleRenameSubmit}
-          currentFolderName={folderName}
-        />
-
-      <DeleteDialog
-      isOpen={isDeleteDialogOpen}
-      setIsOpen={setIsDeleteDialogOpen}
-      onConfirm={confirmDelete}
-      title="Delete Folder"
-      description={`Are you sure you want to delete "${folderName}" and all its contents? This action cannot be undone.`}
-      itemName={folderName}
-      confirmLabel="Delete"
-      cancelLabel="Cancel"
-      />
-      </SidebarMenuItem>
-    )
+    );
   }
+
+  const folder = item;
+  const path = joinPath(parentPath, folder.folderName);
+
+  return (
+    <SidebarMenuItem>
+      <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+        <div className="group/item flex items-center">
+          <CollapsibleTrigger render={<SidebarMenuButton className="flex-1" title={path} />}>
+            <ChevronRight className={cn("h-4 w-4 shrink-0 transition-transform", isOpen && "rotate-90")} />
+            {isOpen ? <FolderOpen className="h-4 w-4 shrink-0" /> : <Folder className="h-4 w-4 shrink-0" />}
+            <span className="truncate">{folder.folderName}</span>
+          </CollapsibleTrigger>
+          <ItemMenu>
+            <DropdownMenuItem onClick={() => setNewFileOpen(true)}>
+              <FilePlus className="mr-2 h-4 w-4" /> New File
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setNewFolderOpen(true)}>
+              <FolderPlus className="mr-2 h-4 w-4" /> New Folder
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setRenameOpen(true)}>
+              <Edit3 className="mr-2 h-4 w-4" /> Rename
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive">
+              <Trash2 className="mr-2 h-4 w-4" /> Delete
+            </DropdownMenuItem>
+          </ItemMenu>
+        </div>
+
+        <CollapsibleContent>
+          <SidebarMenuSub className="mr-0 pr-0">
+            {sortItems(folder.items).map((child) => (
+              <TemplateNode
+                key={isFolder(child) ? `d:${child.folderName}` : `f:${getFileName(child)}`}
+                item={child}
+                level={level + 1}
+                parentPath={path}
+                selectedPath={selectedPath}
+                dirtyPaths={dirtyPaths}
+                {...handlers}
+              />
+            ))}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </Collapsible>
+
+      <NewFileDialog
+        isOpen={newFileOpen}
+        onClose={() => setNewFileOpen(false)}
+        onCreateFile={(filename, extension) => {
+          handlers.onAddFile?.({ filename, fileExtension: extension, content: "" }, path);
+          setNewFileOpen(false);
+          setIsOpen(true);
+        }}
+      />
+      <NewFolderDialog
+        isOpen={newFolderOpen}
+        onClose={() => setNewFolderOpen(false)}
+        onCreateFolder={(folderName) => {
+          handlers.onAddFolder?.({ folderName, items: [] }, path);
+          setNewFolderOpen(false);
+          setIsOpen(true);
+        }}
+      />
+      {renameOpen && <RenameFolderDialog
+        isOpen={renameOpen}
+        onClose={() => setRenameOpen(false)}
+        onRename={(newName) => {
+          handlers.onRenameFolder?.(folder, newName, parentPath);
+          setRenameOpen(false);
+        }}
+        currentFolderName={folder.folderName}
+      />}
+      <DeleteDialog
+        isOpen={deleteOpen}
+        setIsOpen={setDeleteOpen}
+        onConfirm={() => {
+          handlers.onDeleteFolder?.(folder, parentPath);
+          setDeleteOpen(false);
+        }}
+        title="Delete Folder"
+        description={`Are you sure you want to delete "${path}" and all its contents? This action cannot be undone.`}
+        itemName={folder.folderName}
+      />
+    </SidebarMenuItem>
+  );
 }

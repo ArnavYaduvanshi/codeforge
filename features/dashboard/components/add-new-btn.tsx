@@ -23,13 +23,15 @@ const AddNewButton = () => {
     description?: string;
   }) => {
     setSelectedTemplate(data)
-    const res = await createPlayground(data);
-    toast("Playground created successfully");
-    // Here you would typically handle the creation of a new playground
-    // with the selected template data
-    console.log("Creating new playground:", data)
-    setIsModalOpen(false)
-    router.push(`/playground/${res?.id}`)
+    try {
+      const res = await createPlayground(data);
+      toast.success("Playground created");
+      setIsModalOpen(false)
+      router.push(`/playground/${res.id}`)
+    } catch (error) {
+      console.error("Failed to create playground:", error)
+      toast.error("Could not create the playground. Are you signed in?")
+    }
   }
 
   return (
